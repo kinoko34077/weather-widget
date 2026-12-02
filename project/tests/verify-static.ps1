@@ -25,6 +25,14 @@ try {
         Set-Content -Encoding UTF8 -NoNewline -LiteralPath $missingEmbed
     Invoke-Case -Name "missing embed fails" -IndexPath $missingEmbed -ExpectedExitCode 1
 
+    $nonAnchor = Join-Path $tempDir "weather-class-and-target-on-div.html"
+    $nonAnchorMarkup = $current.Replace('<a class="weatherwidget-io"', '<div class="weatherwidget-io"').Replace('href="https://forecast7.com/ja/35d69139d69/tokyo/"', 'data-forecast="https://forecast7.com/ja/35d69139d69/tokyo/"').Replace('</a>', '</div>')
+    if ($nonAnchorMarkup -ceq $current -or $nonAnchorMarkup -match '(?is)<a\b') {
+        throw "non-anchor fixture did not replace the active anchor"
+    }
+    [System.IO.File]::WriteAllText($nonAnchor, $nonAnchorMarkup, [System.Text.UTF8Encoding]::new($false))
+    Invoke-Case -Name "class and target on a non-anchor cannot satisfy the embed contract" -IndexPath $nonAnchor -ExpectedExitCode 1
+
     $manifestActivated = Join-Path $tempDir "manifest-activated.html"
     $manifestReplacement = '  <link rel="manifest" href="manifest.webmanifest" />' + [Environment]::NewLine + '</head>'
     ($current -replace '</head>', $manifestReplacement) |
