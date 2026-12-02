@@ -23,8 +23,32 @@ function Test-HtmlWhitespace([char]$Character) {
     return $code -eq 9 -or $code -eq 10 -or $code -eq 12 -or $code -eq 13 -or $code -eq 32
 }
 
-function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
+function Set-WeatherAnchorAttribute([hashtable]$Attributes, [string]$Name, [string]$Value) {
+    if ($null -eq $Attributes) { return }
+    # Only the two contract attributes are needed. HTML keeps the first duplicate.
+    if (([string]::Equals($Name, 'class', [StringComparison]::Ordinal) -or
+         [string]::Equals($Name, 'href', [StringComparison]::Ordinal)) -and
+        -not $Attributes.ContainsKey($Name)) {
+        $Attributes[$Name] = $Value
+    }
+}
+
+function Test-WeatherAnchorAttributes([hashtable]$Attributes) {
+    if ($null -eq $Attributes -or -not $Attributes.ContainsKey('class') -or -not $Attributes.ContainsKey('href')) { return $false }
+    if (-not [string]::Equals([string]$Attributes['href'], 'https://forecast7.com/ja/35d69139d69/tokyo/', [StringComparison]::Ordinal)) { return $false }
+    # Literal attribute values only; entity decoding and full DOM semantics are outside this scanner.
+    $separators = [char[]]@([char]9, [char]10, [char]12, [char]13, [char]32)
+    foreach ($token in ([string]$Attributes['class']).Split($separators, [StringSplitOptions]::RemoveEmptyEntries)) {
+        if ([string]::Equals($token, 'weatherwidget-io', [StringComparison]::Ordinal)) { return $true }
+    }
+    return $false
+}
+
+function Find-HtmlTagEnd([string]$Html, [int]$StartIndex, [hashtable]$Attributes = $null) {
     $state = 'before-attribute-name'
+    $nameStart = -1
+    $pendingName = $null
+    $valueStart = -1
     for ($index = $StartIndex; $index -lt $Html.Length; $index++) {
         $character = $Html[$index]
 
@@ -35,11 +59,16 @@ function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
                 $state = 'self-closing-start-tag'
                 continue
             }
+            $nameStart = $index
             $state = 'attribute-name'
             continue
         }
 
         if ($state -eq 'attribute-name') {
+            if ($null -ne $Attributes -and ((Test-HtmlWhitespace -Character $character) -or
+                $character -eq '=' -or $character -eq '>' -or $character -eq '/')) {
+                $pendingName = $Html.Substring($nameStart, $index - $nameStart).ToLowerInvariant()
+            }
             if ((Test-HtmlWhitespace -Character $character)) {
                 $state = 'after-attribute-name'
                 continue
@@ -48,8 +77,12 @@ function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
                 $state = 'before-attribute-value'
                 continue
             }
-            if ($character -eq '>') { return $index }
+            if ($character -eq '>') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ''
+                return $index
+            }
             if ($character -eq '/') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ''
                 $state = 'self-closing-start-tag'
                 continue
             }
@@ -58,8 +91,12 @@ function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
 
         if ($state -eq 'after-attribute-name') {
             if ((Test-HtmlWhitespace -Character $character)) { continue }
-            if ($character -eq '>') { return $index }
+            if ($character -eq '>') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ''
+                return $index
+            }
             if ($character -eq '/') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ''
                 $state = 'self-closing-start-tag'
                 continue
             }
@@ -67,41 +104,59 @@ function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
                 $state = 'before-attribute-value'
                 continue
             }
+            Set-WeatherAnchorAttribute $Attributes $pendingName ''
+            $nameStart = $index
             $state = 'attribute-name'
             continue
         }
 
         if ($state -eq 'before-attribute-value') {
             if ((Test-HtmlWhitespace -Character $character)) { continue }
-            if ($character -eq '>') { return $index }
+            if ($character -eq '>') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ''
+                return $index
+            }
             if ($character -eq [char]34) {
+                $valueStart = $index + 1
                 $state = 'attribute-value-double-quoted'
                 continue
             }
             if ($character -eq [char]39) {
+                $valueStart = $index + 1
                 $state = 'attribute-value-single-quoted'
                 continue
             }
+            $valueStart = $index
             $state = 'attribute-value-unquoted'
             continue
         }
 
         if ($state -eq 'attribute-value-double-quoted') {
-            if ($character -eq [char]34) { $state = 'after-attribute-value-quoted' }
+            if ($character -eq [char]34) {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ($Html.Substring($valueStart, $index - $valueStart))
+                $state = 'after-attribute-value-quoted'
+            }
             continue
         }
 
         if ($state -eq 'attribute-value-single-quoted') {
-            if ($character -eq [char]39) { $state = 'after-attribute-value-quoted' }
+            if ($character -eq [char]39) {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ($Html.Substring($valueStart, $index - $valueStart))
+                $state = 'after-attribute-value-quoted'
+            }
             continue
         }
 
         if ($state -eq 'attribute-value-unquoted') {
             if ((Test-HtmlWhitespace -Character $character)) {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ($Html.Substring($valueStart, $index - $valueStart))
                 $state = 'before-attribute-name'
                 continue
             }
-            if ($character -eq '>') { return $index }
+            if ($character -eq '>') {
+                Set-WeatherAnchorAttribute $Attributes $pendingName ($Html.Substring($valueStart, $index - $valueStart))
+                return $index
+            }
             continue
         }
 
@@ -115,6 +170,7 @@ function Find-HtmlTagEnd([string]$Html, [int]$StartIndex) {
                 $state = 'self-closing-start-tag'
                 continue
             }
+            $nameStart = $index
             $state = 'attribute-name'
             continue
         }
@@ -209,10 +265,12 @@ function Read-HtmlTag([string]$Html, [int]$StartIndex) {
     }
     if ($cursor -eq $nameStart) { return $null }
     $name = $Html.Substring($nameStart, $cursor - $nameStart).ToLowerInvariant()
-    $end = Find-HtmlTagEnd -Html $Html -StartIndex $cursor
+    $attributes = $null
+    if (-not $closing -and [string]::Equals($name, 'a', [StringComparison]::Ordinal)) { $attributes = @{} }
+    $end = Find-HtmlTagEnd -Html $Html -StartIndex $cursor -Attributes $attributes
     if ($end -lt 0) { return @{ end = $Html.Length - 1; name = $name; closing = $closing; declaration = $false; incomplete = $true } }
 
-    return @{ end = $end; name = $name; closing = $closing; declaration = $false; incomplete = $false }
+    return @{ end = $end; name = $name; closing = $closing; declaration = $false; incomplete = $false; weather_anchor = (Test-WeatherAnchorAttributes -Attributes $attributes) }
 }
 
 function Test-HtmlNameBoundary([string]$Html, [int]$Index) {
@@ -301,7 +359,8 @@ function Find-HtmlRawTextEndTag([string]$Html, [string]$TagName, [int]$StartInde
     return -1
 }
 
-function Remove-HtmlComments([string]$Html) {
+function Remove-HtmlComments([string]$Html, [ref]$HasWeatherAnchor) {
+    $HasWeatherAnchor.Value = $false
     # Bounded scanner for comment stripping; not a full HTML5 tokenizer or DOM/namespace validator.
     $output = New-Object System.Text.StringBuilder
     $index = 0
@@ -378,6 +437,7 @@ function Remove-HtmlComments([string]$Html) {
                     return $Html
                 }
 
+                if ($tag.weather_anchor) { $HasWeatherAnchor.Value = $true }
                 $tagLength = $tag.end - $index + 1
                 if ($tagLength -gt 0) {
                     [void]$output.Append($Html, $index, $tagLength)
@@ -404,13 +464,11 @@ if (-not (Test-Path -LiteralPath $IndexPath -PathType Leaf)) {
 else {
     $html = Get-Content -Raw -Encoding UTF8 -LiteralPath $IndexPath
     # Ignore real HTML comments without interpreting script/style or attributes as comments.
-    $html = Remove-HtmlComments -Html $html
+    $hasWeatherAnchor = $false
+    $html = Remove-HtmlComments -Html $html -HasWeatherAnchor ([ref]$hasWeatherAnchor)
 
-    if ($html -notmatch '(?is)class\s*=\s*["''][^"'']*\bweatherwidget-io\b') {
-        Add-Failure "active weatherwidget-io anchor is missing"
-    }
-    if ($html -notmatch [regex]::Escape('https://forecast7.com/ja/35d69139d69/tokyo/')) {
-        Add-Failure "Tokyo forecast target is missing"
+    if (-not $hasWeatherAnchor) {
+        Add-Failure "active weatherwidget-io anchor with Tokyo forecast href is missing"
     }
     if ($html -notmatch [regex]::Escape('https://weatherwidget.io/js/widget.min.js')) {
         Add-Failure "weatherwidget.io loader is missing"
