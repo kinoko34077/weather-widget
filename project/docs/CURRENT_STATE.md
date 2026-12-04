@@ -22,7 +22,7 @@ Last verified: 2026-10-06 — Project-owned static embed / dormant-PWA regressio
 
 - PWA cache policy, browser behavior, and weather data handling remain Project-owned.
 - The current HTML does not link the manifest or register the service worker, so installability is not currently claimed.
-- No icon assets are present in the current tree; stale references to the missing icon paths were removed during maintenance.
+- Approved app icon v1 is stored at `icon.svg`; favicon and PWA integration remain deferred. Stale references to missing icon paths were removed during prior maintenance.
 - `knt verify` runs the Project-owned static contract test. It checks the current Tokyo weatherwidget embed and stylesheet while rejecting accidental manifest/service-worker activation.
 - The Base does not replace existing PWA assets with generated helpers.
 
@@ -30,7 +30,7 @@ Last verified: 2026-10-06 — Project-owned static embed / dormant-PWA regressio
 
 1. Preserve the existing static weather embed as the current Project override.
 2. Keep the static contract check aligned with the active embed and dormant-PWA acceptance boundary.
-3. Treat browser E2E, PWA activation, or icon design as explicit future work rather than maintenance inference.
+3. Treat browser E2E, PWA activation, or approved icon integration as explicit future work rather than maintenance inference.
 4. Consider further Default adoption only where it removes a real duplicate.
 
 ## Verification
