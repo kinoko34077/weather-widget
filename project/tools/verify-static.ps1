@@ -477,18 +477,24 @@ else {
         Add-Failure "style.css link is missing"
     }
 
-    if ($html -match '(?is)<link\b[^>]*rel\s*=\s*["''][^"'']*\bmanifest\b') {
-        Add-Failure "manifest activation is outside the accepted dormant-PWA boundary"
+    # APP-ICON-1: one approved static manifest reference, not arbitrary extra
+    # manifests or service-worker activation.
+    $manifestLinks = [regex]::Matches($html, '(?is)<link\b[^>]*rel\s*=\s*["''][^"'']*\bmanifest\b')
+    if ($manifestLinks.Count -ne 1 -or $html -notmatch [regex]::Escape('<link rel="manifest" href="./manifest.webmanifest">')) {
+        Add-Failure "expected exactly one approved local manifest link"
+    }
+    if ($html -notmatch [regex]::Escape('<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">')) {
+        Add-Failure "approved home-screen icon link is missing"
     }
     if ($html -match '(?is)navigator\s*\.\s*serviceWorker\s*\.\s*register\s*\(') {
         Add-Failure "service-worker registration is outside the accepted dormant-PWA boundary"
     }
 }
 
-foreach ($required in @("manifest.webmanifest", "service-worker.js")) {
+foreach ($required in @("manifest.webmanifest", "service-worker.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png")) {
     $path = Join-Path $RootPath $required
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        Add-Failure "retained dormant PWA artifact is missing: $required"
+        Add-Failure "required static app icon or retained worker artifact is missing: $required"
     }
 }
 
@@ -499,5 +505,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host "[weather-static] PASS active embed and dormant-PWA contract"
+Write-Host "[weather-static] PASS active embed, app icon metadata and dormant-worker contract"
 exit 0

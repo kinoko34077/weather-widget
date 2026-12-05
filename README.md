@@ -12,6 +12,6 @@ Canonical project details live under `project/docs/` rather than in this README:
 
 ## Current boundary
 
-The checked-in manifest and service-worker files are retained Project-owned artifacts, but the current HTML does not activate them. This repository therefore does **not** currently claim installable or offline PWA behavior.
+The existing manifest is linked for APP-ICON-1 home-screen icon registration; the service worker remains dormant. Actual installability and offline behavior are not claimed.
 
 Runtime/PWA changes, weather-provider changes, and deployment behavior are outside this README entrypoint.

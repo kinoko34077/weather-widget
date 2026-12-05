@@ -48,6 +48,6 @@
   "notes": [
     "This adoption adds the KiNoTch Base and Project Overlay without replacing the existing PWA manifest, service worker, or static assets.",
     "PWA behavior and browser data policy remain Project-owned.",
-    "The current HTML does not activate the checked-in PWA artifacts; installability is not claimed until a Project-owned browser check exists."
+    "The HTML links the checked-in manifest for APP-ICON-1 icon registration; service worker stays dormant. Installability is not claimed until a Project-owned browser check exists."
   ]
 }
