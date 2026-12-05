@@ -11,6 +11,7 @@ Last verified: 2026-10-06 — Project-owned static embed / dormant-PWA regressio
 - Existing PWA manifest and service-worker artifacts retained
 - Existing static HTML, CSS, JavaScript, and weather embed retained
 - Project-owned static regression verification for the active embed / dormant-PWA boundary
+- The existing static scanner checks the literal `weatherwidget-io` class token and Tokyo forecast `href` on the same complete anchor start tag (#13 / PR #20); the separate forecast-URL assertion is no longer needed. This remains a bounded static regression check, not full DOM/namespace/entity or browser validation. No runtime/PWA activation change.
 - Existing Domain files remain at their original root paths; no bulk move was performed
 
 ## Default state

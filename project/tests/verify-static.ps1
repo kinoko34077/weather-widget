@@ -25,6 +25,37 @@ try {
         Set-Content -Encoding UTF8 -NoNewline -LiteralPath $missingEmbed
     Invoke-Case -Name "missing embed fails" -IndexPath $missingEmbed -ExpectedExitCode 1
 
+    $nonAnchor = Join-Path $tempDir "weather-class-and-target-on-div.html"
+    $nonAnchorMarkup = $current.Replace('<a class="weatherwidget-io"', '<div class="weatherwidget-io"').Replace('href="https://forecast7.com/ja/35d69139d69/tokyo/"', 'data-forecast="https://forecast7.com/ja/35d69139d69/tokyo/"').Replace('</a>', '</div>')
+    if ($nonAnchorMarkup -ceq $current -or $nonAnchorMarkup -match '(?is)<a\b') {
+        throw "non-anchor fixture did not replace the active anchor"
+    }
+    [System.IO.File]::WriteAllText($nonAnchor, $nonAnchorMarkup, [System.Text.UTF8Encoding]::new($false))
+    Invoke-Case -Name "class and target on a non-anchor cannot satisfy the embed contract" -IndexPath $nonAnchor -ExpectedExitCode 1
+
+    # Reuse the actual page and change only the weather anchor.
+    $anchorCases = @(
+        @{ Name = 'split anchors'; Markup = '<a class="weatherwidget-io" href="wrong">x</a><a href="https://forecast7.com/ja/35d69139d69/tokyo/">y</a>'; Exit = 1 },
+        @{ Name = 'class-like attribute'; Markup = '<a data-class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'; Exit = 1 },
+        @{ Name = 'raw script anchor text'; Markup = '<script>const x = ''<a class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'';</script>'; Exit = 1 },
+        @{ Name = 'anchor text in attribute'; Markup = '<div title=''<a class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>''>x</div>'; Exit = 1 },
+        @{ Name = 'class token suffix'; Markup = '<a class="weatherwidget-io-extra" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'; Exit = 1 },
+        @{ Name = 'duplicate first class wins'; Markup = '<a class="wrong" class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'; Exit = 1 },
+        @{ Name = 'duplicate first href wins'; Markup = '<a class="weatherwidget-io" href="wrong" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'; Exit = 1 },
+        @{ Name = 'href exact value'; Markup = '<a class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/wrong">x</a>'; Exit = 1 },
+        @{ Name = 'case-sensitive class value'; Markup = '<a class="Weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">x</a>'; Exit = 1 },
+        @{ Name = 'uppercase attribute names and unquoted values'; Markup = '<A HREF=https://forecast7.com/ja/35d69139d69/tokyo/ CLASS=weatherwidget-io>x</A>'; Exit = 0 },
+        @{ Name = 'single quoted class tokens'; Markup = '<a href=''https://forecast7.com/ja/35d69139d69/tokyo/'' class=''one weatherwidget-io two''>x</a>'; Exit = 0 },
+        @{ Name = 'first valid duplicate wins'; Markup = '<a class="weatherwidget-io" class="wrong" href="https://forecast7.com/ja/35d69139d69/tokyo/" href="wrong">x</a>'; Exit = 0 }
+    )
+    foreach ($case in $anchorCases) {
+        $casePath = Join-Path $tempDir ('anchor-case-' + [guid]::NewGuid().ToString('N') + '.html')
+        $caseMarkup = [regex]::Replace($current, '(?is)<a\b.*?</a>', $case.Markup)
+        if ($caseMarkup -ceq $current) { throw 'anchor case did not replace original markup' }
+        [System.IO.File]::WriteAllText($casePath, $caseMarkup, [System.Text.UTF8Encoding]::new($false))
+        Invoke-Case -Name $case.Name -IndexPath $casePath -ExpectedExitCode $case.Exit
+    }
+
     $manifestActivated = Join-Path $tempDir "manifest-activated.html"
     $manifestReplacement = '  <link rel="manifest" href="manifest.webmanifest" />' + [Environment]::NewLine + '</head>'
     ($current -replace '</head>', $manifestReplacement) |
