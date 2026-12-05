@@ -205,7 +205,9 @@ try {
 
     $malformedEndTagComment = Join-Path $tempDir "malformed-end-tag-commented-contract.html"
     $malformedEndTagCommentMarkup = '</<!-- > <a class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">Tokyo</a><script src="https://weatherwidget.io/js/widget.min.js"></script><link rel="stylesheet" href="style.css" /><!-- separator -->'
-    [System.IO.File]::WriteAllText($malformedEndTagComment, $malformedEndTagCommentMarkup, [System.Text.UTF8Encoding]::new($false))
+    # Keep the malformed end-tag case unchanged; supply the now-required static icon metadata.
+    $approvedIconMetadata = '<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">'
+    [System.IO.File]::WriteAllText($malformedEndTagComment, $approvedIconMetadata + $malformedEndTagCommentMarkup, [System.Text.UTF8Encoding]::new($false))
     Invoke-Case -Name "malformed end-tag bogus comment ends at first greater-than" -IndexPath $malformedEndTagComment -ExpectedExitCode 0
 
     $nonAsciiEndTagComment = Join-Path $tempDir "non-ascii-end-tag-commented-contract.html"
