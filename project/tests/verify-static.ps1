@@ -60,7 +60,22 @@ try {
     $manifestReplacement = '  <link rel="manifest" href="manifest.webmanifest" />' + [Environment]::NewLine + '</head>'
     ($current -replace '</head>', $manifestReplacement) |
         Set-Content -Encoding UTF8 -NoNewline -LiteralPath $manifestActivated
-    Invoke-Case -Name "manifest activation fails" -IndexPath $manifestActivated -ExpectedExitCode 1
+    Invoke-Case -Name "duplicate manifest fails" -IndexPath $manifestActivated -ExpectedExitCode 1
+
+    $missingManifest = Join-Path $tempDir "missing-manifest.html"
+    $current.Replace('<link rel="manifest" href="./manifest.webmanifest">', '') |
+        Set-Content -Encoding UTF8 -NoNewline -LiteralPath $missingManifest
+    Invoke-Case -Name "missing approved manifest fails" -IndexPath $missingManifest -ExpectedExitCode 1
+
+    $wrongManifest = Join-Path $tempDir "wrong-manifest.html"
+    $current.Replace('href="./manifest.webmanifest"', 'href="./other.webmanifest"') |
+        Set-Content -Encoding UTF8 -NoNewline -LiteralPath $wrongManifest
+    Invoke-Case -Name "wrong manifest fails" -IndexPath $wrongManifest -ExpectedExitCode 1
+
+    $missingTouchIcon = Join-Path $tempDir "missing-touch-icon.html"
+    $current.Replace('<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">', '') |
+        Set-Content -Encoding UTF8 -NoNewline -LiteralPath $missingTouchIcon
+    Invoke-Case -Name "missing home-screen icon fails" -IndexPath $missingTouchIcon -ExpectedExitCode 1
 
     $serviceWorkerActivated = Join-Path $tempDir "service-worker-activated.html"
     $serviceWorkerReplacement = '  <script>navigator.serviceWorker.register("./service-worker.js");</script>' + [Environment]::NewLine + '</body>'
@@ -170,7 +185,7 @@ try {
     $malformedEndTagMarkup = '</ <link rel="manifest" href="manifest.webmanifest" />' + [Environment]::NewLine + '</body>'
     $current.Replace('</body>', $malformedEndTagMarkup) |
         Set-Content -Encoding UTF8 -NoNewline -LiteralPath $malformedEndTagActiveManifest
-    Invoke-Case -Name "malformed end-tag comment keeps manifest dormant" -IndexPath $malformedEndTagActiveManifest -ExpectedExitCode 0
+    Invoke-Case -Name "malformed end-tag comment does not add a second manifest" -IndexPath $malformedEndTagActiveManifest -ExpectedExitCode 0
 
     $cdataHiddenManifest = Join-Path $tempDir "cdata-hidden-active-manifest.html"
     $cdataHiddenManifestMarkup = '<svg><![CDATA[ > <!-- ]]></svg><link rel="manifest" href="manifest.webmanifest"><!-- separator --></body>' + [Environment]::NewLine
@@ -190,7 +205,9 @@ try {
 
     $malformedEndTagComment = Join-Path $tempDir "malformed-end-tag-commented-contract.html"
     $malformedEndTagCommentMarkup = '</<!-- > <a class="weatherwidget-io" href="https://forecast7.com/ja/35d69139d69/tokyo/">Tokyo</a><script src="https://weatherwidget.io/js/widget.min.js"></script><link rel="stylesheet" href="style.css" /><!-- separator -->'
-    [System.IO.File]::WriteAllText($malformedEndTagComment, $malformedEndTagCommentMarkup, [System.Text.UTF8Encoding]::new($false))
+    # Keep the malformed end-tag case unchanged; supply the now-required static icon metadata.
+    $approvedIconMetadata = '<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">'
+    [System.IO.File]::WriteAllText($malformedEndTagComment, $approvedIconMetadata + $malformedEndTagCommentMarkup, [System.Text.UTF8Encoding]::new($false))
     Invoke-Case -Name "malformed end-tag bogus comment ends at first greater-than" -IndexPath $malformedEndTagComment -ExpectedExitCode 0
 
     $nonAsciiEndTagComment = Join-Path $tempDir "non-ascii-end-tag-commented-contract.html"
